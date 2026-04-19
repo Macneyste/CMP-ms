@@ -1,31 +1,37 @@
-const jwt = require('jsonwebtoken');
-
-const env = require('../config/env');
 const User = require('../models/User');
 const ApiError = require('../utils/apiError');
 const asyncHandler = require('../utils/asyncHandler');
+const env = require('../config/env');
+const {
+  buildAuthUser,
+  clearAuthCookies,
+  hashToken,
+  setAuthCookies,
+  signAccessToken,
+  signRefreshToken
+} = require('../utils/authTokens');
 
-const signAccessToken = (userId) =>
-  jwt.sign({ sub: userId }, env.jwtSecret, { expiresIn: env.jwtExpire });
+const buildSessionResponse = async (user, response, statusCode = 200) => {
+  const accessToken = signAccessToken(user._id);
+  const refreshToken = signRefreshToken(user._id);
 
-const signRefreshToken = (userId) =>
-  jwt.sign({ sub: userId }, env.jwtRefreshSecret, {
-    expiresIn: env.jwtRefreshExpire
-  });
+  user.security.refreshTokenHash = hashToken(refreshToken);
+  user.security.lastLogin = new Date();
+  user.security.loginAttempts = 0;
+  user.security.lockedUntil = undefined;
+  await user.save({ validateBeforeSave: false });
 
-const setAuthCookies = (response, userId) => {
-  response.cookie('accessToken', signAccessToken(userId), {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: env.nodeEnv === 'production',
-    maxAge: 7 * 24 * 60 * 60 * 1000
-  });
+  setAuthCookies(response, accessToken, refreshToken);
 
-  response.cookie('refreshToken', signRefreshToken(userId), {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: env.nodeEnv === 'production',
-    maxAge: 30 * 24 * 60 * 60 * 1000
+  response.status(statusCode).json({
+    success: true,
+    data: {
+      user: buildAuthUser(user),
+      tokens: {
+        expiresIn: env.jwtExpire,
+        refreshExpiresIn: env.jwtRefreshExpire
+      }
+    }
   });
 };
 
@@ -46,16 +52,7 @@ const register = asyncHandler(async (request, response) => {
     role: request.body.role || 'buyer'
   });
 
-  setAuthCookies(response, user._id);
-
-  response.status(201).json({
-    success: true,
-    data: {
-      id: user._id,
-      email: user.email,
-      role: user.role
-    }
-  });
+  await buildSessionResponse(user, response, 201);
 });
 
 const login = asyncHandler(async (request, response) => {
@@ -65,30 +62,72 @@ const login = asyncHandler(async (request, response) => {
     throw new ApiError('Invalid credentials', 401);
   }
 
+  if (user.security.lockedUntil && user.security.lockedUntil > new Date()) {
+    throw new ApiError('Account temporarily locked. Try again later.', 423);
+  }
+
   const isPasswordValid = await user.comparePassword(request.body.password);
 
   if (!isPasswordValid) {
+    user.security.loginAttempts += 1;
+
+    if (user.security.loginAttempts >= 5) {
+      user.security.lockedUntil = new Date(Date.now() + 15 * 60 * 1000);
+    }
+
+    await user.save({ validateBeforeSave: false });
     throw new ApiError('Invalid credentials', 401);
   }
 
-  user.security.lastLogin = new Date();
-  await user.save();
+  await buildSessionResponse(user, response, 200);
+});
 
-  setAuthCookies(response, user._id);
+const refresh = asyncHandler(async (request, response) => {
+  const refreshToken = request.cookies.refreshToken;
 
-  response.status(200).json({
-    success: true,
-    data: {
-      id: user._id,
-      email: user.email,
-      role: user.role
-    }
-  });
+  if (!refreshToken) {
+    throw new ApiError('Refresh token missing', 401);
+  }
+
+  let payload;
+
+  try {
+    payload = require('jsonwebtoken').verify(refreshToken, env.jwtRefreshSecret);
+  } catch (_error) {
+    throw new ApiError('Invalid or expired refresh token', 401);
+  }
+
+  const user = await User.findById(payload.sub).select('+password');
+
+  if (!user || !user.security.refreshTokenHash) {
+    throw new ApiError('Session not found', 401);
+  }
+
+  if (user.security.refreshTokenHash !== hashToken(refreshToken)) {
+    throw new ApiError('Refresh token mismatch', 401);
+  }
+
+  await buildSessionResponse(user, response, 200);
 });
 
 const logout = asyncHandler(async (_request, response) => {
-  response.clearCookie('accessToken');
-  response.clearCookie('refreshToken');
+  const refreshToken = _request.cookies.refreshToken;
+
+  if (refreshToken) {
+    try {
+      const payload = require('jsonwebtoken').verify(refreshToken, env.jwtRefreshSecret);
+      const user = await User.findById(payload.sub);
+
+      if (user) {
+        user.security.refreshTokenHash = undefined;
+        await user.save({ validateBeforeSave: false });
+      }
+    } catch (_error) {
+      // Cookie cleanup is enough if the token is already invalid.
+    }
+  }
+
+  clearAuthCookies(response);
 
   response.status(200).json({
     success: true,
@@ -99,17 +138,14 @@ const logout = asyncHandler(async (_request, response) => {
 const me = asyncHandler(async (request, response) => {
   response.status(200).json({
     success: true,
-    data: {
-      ...request.user.toObject(),
-      profileCompleteness: request.user.profileCompleteness()
-    }
+    data: buildAuthUser(request.user)
   });
 });
 
 module.exports = {
   register,
   login,
+  refresh,
   logout,
   me
 };
-

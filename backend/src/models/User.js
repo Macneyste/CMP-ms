@@ -172,6 +172,8 @@ const userSchema = new mongoose.Schema(
         default: false
       },
       twoFactorSecret: String,
+      refreshTokenHash: String,
+      passwordChangedAt: Date,
       lastLogin: Date,
       loginAttempts: {
         type: Number,
@@ -185,7 +187,6 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-userSchema.index({ email: 1 });
 userSchema.index({ role: 1 });
 userSchema.index({ 'location.coordinates': '2dsphere' });
 
@@ -209,14 +210,22 @@ userSchema.methods.profileCompleteness = function profileCompleteness() {
   return Math.round((checklist.filter(Boolean).length / checklist.length) * 100);
 };
 
+userSchema.methods.hasPasswordChangedAfter = function hasPasswordChangedAfter(iat) {
+  if (!this.security?.passwordChangedAt || !iat) {
+    return false;
+  }
+
+  return this.security.passwordChangedAt.getTime() > iat * 1000;
+};
+
 userSchema.pre('save', async function hashPassword(next) {
   if (!this.isModified('password')) {
     return next();
   }
 
   this.password = await bcrypt.hash(this.password, 12);
+  this.security.passwordChangedAt = new Date();
   return next();
 });
 
 module.exports = mongoose.model('User', userSchema);
-

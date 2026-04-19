@@ -15,11 +15,24 @@ const protect = asyncHandler(async (request, _response, next) => {
     throw new ApiError('Authentication required', 401);
   }
 
-  const payload = jwt.verify(token, env.jwtSecret);
-  const user = await User.findById(payload.sub).select('-password');
+  let payload;
+
+  try {
+    payload = jwt.verify(token, env.jwtSecret);
+  } catch (_error) {
+    throw new ApiError('Invalid or expired access token', 401);
+  }
+
+  const user = await User.findById(payload.sub).select(
+    '-password -security.refreshTokenHash -security.twoFactorSecret'
+  );
 
   if (!user) {
     throw new ApiError('User not found', 401);
+  }
+
+  if (user.hasPasswordChangedAfter(payload.iat)) {
+    throw new ApiError('Session expired. Please log in again.', 401);
   }
 
   request.user = user;
@@ -40,4 +53,3 @@ module.exports = {
   protect,
   authorize
 };
-

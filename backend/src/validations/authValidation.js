@@ -13,11 +13,20 @@ const passwordRules = body('password')
   .withMessage('Password must include a special character');
 
 const registerValidation = [
-  body('firstName').trim().notEmpty().withMessage('First name is required'),
-  body('lastName').trim().notEmpty().withMessage('Last name is required'),
+  body('firstName')
+    .trim()
+    .isLength({ min: 2, max: 40 })
+    .withMessage('First name must be between 2 and 40 characters'),
+  body('lastName')
+    .trim()
+    .isLength({ min: 2, max: 40 })
+    .withMessage('Last name must be between 2 and 40 characters'),
   body('email').isEmail().withMessage('Valid email is required').normalizeEmail(),
-  body('role').optional().isIn(['buyer', 'seller', 'admin']),
-  passwordRules
+  body('role').optional().isIn(['buyer', 'seller']),
+  passwordRules,
+  body('passwordConfirmation')
+    .custom((value, { req }) => value === req.body.password)
+    .withMessage('Password confirmation must match password')
 ];
 
 const loginValidation = [
@@ -29,4 +38,3 @@ module.exports = {
   registerValidation,
   loginValidation
 };
-
