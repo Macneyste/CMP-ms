@@ -1,0 +1,16 @@
+const dotenv = require('dotenv');
+
+dotenv.config();
+
+module.exports = {
+  nodeEnv: process.env.NODE_ENV || 'development',
+  port: Number(process.env.PORT) || 5000,
+  clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  mongodbUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/cmp-ms',
+  jwtSecret: process.env.JWT_SECRET || 'change-me',
+  jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || 'change-me-refresh',
+  jwtExpire: process.env.JWT_EXPIRE || '7d',
+  jwtRefreshExpire: process.env.JWT_REFRESH_EXPIRE || '30d',
+  cookieSecret: process.env.COOKIE_SECRET || 'change-me-cookie'
+};
+
