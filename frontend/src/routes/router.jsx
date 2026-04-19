@@ -2,7 +2,6 @@ import { createBrowserRouter } from 'react-router-dom';
 
 import {
   adminPages,
-  authPages,
   buyerPages,
   publicPlaceholderPages,
   sellerPages
@@ -10,7 +9,15 @@ import {
 import { AuthLayout } from '../layouts/AuthLayout';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import { SiteLayout } from '../layouts/SiteLayout';
+import { GuestOnlyRoute, ProtectedRoute } from '../features/auth/RouteAccess';
 import { PagePlaceholder } from '../pages/shared/PagePlaceholder';
+import { EmailVerificationPage } from '../pages/auth/EmailVerificationPage';
+import { ForgotPasswordPage } from '../pages/auth/ForgotPasswordPage';
+import { LoginPage } from '../pages/auth/LoginPage';
+import { RegisterPage } from '../pages/auth/RegisterPage';
+import { ResetPasswordPage } from '../pages/auth/ResetPasswordPage';
+import { SocialCallbackPage } from '../pages/auth/SocialCallbackPage';
+import { TwoFactorPage } from '../pages/auth/TwoFactorPage';
 import { ComparePage } from '../pages/public/ComparePage';
 import { CarDetailsPage } from '../pages/public/CarDetailsPage';
 import { ExplorePage } from '../pages/public/ExplorePage';
@@ -26,35 +33,24 @@ const createPublicPlaceholderRoute = ([path, title, description]) => ({
   )
 });
 
-const createAuthRoute = ([path, title]) => ({
-  path,
-  element: (
-    <AuthLayout>
-      <PagePlaceholder
-        eyebrow="Authentication"
-        title={title}
-        description="This auth route is wired into the shell and ready for forms, social callbacks, MFA, and verification flows."
-      />
-    </AuthLayout>
-  )
-});
-
-const createDashboardRoute = (prefix, section, [path, title]) => ({
+const createDashboardRoute = (prefix, section, [path, title], allowedRoles) => ({
   path: `${prefix}/${path}`,
   element: (
-    <DashboardLayout
-      section={section}
-      items={(section === 'Buyer' ? buyerPages : section === 'Seller' ? sellerPages : adminPages).map(
-        ([itemPath, itemTitle]) => [`/${prefix}/${itemPath}`, itemTitle]
-      )}
-    >
-      <PagePlaceholder
-        eyebrow={`${section} Dashboard`}
-        title={title}
-        description={`${title} is scaffolded and ready for live data, charts, moderation workflows, or user settings.`}
-        dark
-      />
-    </DashboardLayout>
+    <ProtectedRoute allowedRoles={allowedRoles}>
+      <DashboardLayout
+        section={section}
+        items={(section === 'Buyer' ? buyerPages : section === 'Seller' ? sellerPages : adminPages).map(
+          ([itemPath, itemTitle]) => [`/${prefix}/${itemPath}`, itemTitle]
+        )}
+      >
+        <PagePlaceholder
+          dark
+          eyebrow={`${section} Dashboard`}
+          title={title}
+          description={`${title} is scaffolded and ready for live data, charts, moderation workflows, or user settings.`}
+        />
+      </DashboardLayout>
+    </ProtectedRoute>
   )
 });
 
@@ -112,10 +108,79 @@ export const router = createBrowserRouter([
     )
   },
   ...publicPlaceholderPages.map(createPublicPlaceholderRoute),
-  ...authPages.map(createAuthRoute),
-  ...buyerPages.map((page) => createDashboardRoute('buyer', 'Buyer', page)),
-  ...sellerPages.map((page) => createDashboardRoute('seller', 'Seller', page)),
-  ...adminPages.map((page) => createDashboardRoute('admin', 'Admin', page)),
+  {
+    path: '/login',
+    element: (
+      <GuestOnlyRoute>
+        <AuthLayout>
+          <LoginPage />
+        </AuthLayout>
+      </GuestOnlyRoute>
+    )
+  },
+  {
+    path: '/register',
+    element: (
+      <GuestOnlyRoute>
+        <AuthLayout>
+          <RegisterPage />
+        </AuthLayout>
+      </GuestOnlyRoute>
+    )
+  },
+  {
+    path: '/forgot-password',
+    element: (
+      <GuestOnlyRoute>
+        <AuthLayout>
+          <ForgotPasswordPage />
+        </AuthLayout>
+      </GuestOnlyRoute>
+    )
+  },
+  {
+    path: '/reset-password',
+    element: (
+      <GuestOnlyRoute>
+        <AuthLayout>
+          <ResetPasswordPage />
+        </AuthLayout>
+      </GuestOnlyRoute>
+    )
+  },
+  {
+    path: '/email-verification',
+    element: (
+      <GuestOnlyRoute>
+        <AuthLayout>
+          <EmailVerificationPage />
+        </AuthLayout>
+      </GuestOnlyRoute>
+    )
+  },
+  {
+    path: '/two-factor-auth',
+    element: (
+      <GuestOnlyRoute>
+        <AuthLayout>
+          <TwoFactorPage />
+        </AuthLayout>
+      </GuestOnlyRoute>
+    )
+  },
+  {
+    path: '/social-login-callback',
+    element: (
+      <GuestOnlyRoute>
+        <AuthLayout>
+          <SocialCallbackPage />
+        </AuthLayout>
+      </GuestOnlyRoute>
+    )
+  },
+  ...buyerPages.map((page) => createDashboardRoute('buyer', 'Buyer', page, ['buyer', 'seller', 'admin'])),
+  ...sellerPages.map((page) => createDashboardRoute('seller', 'Seller', page, ['seller', 'admin'])),
+  ...adminPages.map((page) => createDashboardRoute('admin', 'Admin', page, ['admin'])),
   {
     path: '*',
     element: (
