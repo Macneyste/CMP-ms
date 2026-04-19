@@ -10,6 +10,7 @@ import { AuthLayout } from '../layouts/AuthLayout';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 import { SiteLayout } from '../layouts/SiteLayout';
 import { GuestOnlyRoute, ProtectedRoute } from '../features/auth/RouteAccess';
+import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage';
 import { PagePlaceholder } from '../pages/shared/PagePlaceholder';
 import { EmailVerificationPage } from '../pages/auth/EmailVerificationPage';
 import { ForgotPasswordPage } from '../pages/auth/ForgotPasswordPage';
@@ -23,6 +24,8 @@ import { CarDetailsPage } from '../pages/public/CarDetailsPage';
 import { ExplorePage } from '../pages/public/ExplorePage';
 import { HomePage } from '../pages/public/HomePage';
 import { SellerDirectoryPage } from '../pages/public/SellerDirectoryPage';
+import { BuyerDashboardPage } from '../pages/buyer/BuyerDashboardPage';
+import { SellerDashboardPage } from '../pages/seller/SellerDashboardPage';
 
 const createPublicPlaceholderRoute = ([path, title, description]) => ({
   path,
@@ -43,12 +46,20 @@ const createDashboardRoute = (prefix, section, [path, title], allowedRoles) => (
           ([itemPath, itemTitle]) => [`/${prefix}/${itemPath}`, itemTitle]
         )}
       >
-        <PagePlaceholder
-          dark
-          eyebrow={`${section} Dashboard`}
-          title={title}
-          description={`${title} is scaffolded and ready for live data, charts, moderation workflows, or user settings.`}
-        />
+        {path === 'dashboard' && section === 'Buyer' ? (
+          <BuyerDashboardPage />
+        ) : path === 'dashboard' && section === 'Seller' ? (
+          <SellerDashboardPage />
+        ) : path === 'dashboard' && section === 'Admin' ? (
+          <AdminDashboardPage />
+        ) : (
+          <PagePlaceholder
+            dark
+            eyebrow={`${section} Dashboard`}
+            title={title}
+            description={`${title} is scaffolded and ready for live data, charts, moderation workflows, or user settings.`}
+          />
+        )}
       </DashboardLayout>
     </ProtectedRoute>
   )
